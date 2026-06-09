@@ -1,0 +1,222 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import random
+import time
+
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression, LinearRegression
+from sklearn.ensemble import IsolationForest
+
+# 1. LOAD DATASET
+
+df = pd.read_csv("C:\\Users\\Name\\Drive\\Desktop\\HealthCare-Monitoring_dataset.csv")
+
+print("Dataset Preview:")
+print(df.head())
+
+
+# 2. SELECT FEATURES
+
+X = df[["Heart Rate (bpm)", "SpO2 Level (%)", "Body Temperature (°C)"]]
+
+# 3. CREATE BINARY TARGET (Critical = 1, Normal = 0)
+
+df["target"] = (
+    (df["Heart Rate Alert"] == "ABNORMAL") |
+    (df["SpO2 Level Alert"] == "ABNORMAL") |
+    (df["Temperature Alert"] == "ABNORMAL")
+).astype(int)
+
+y = df["target"]
+
+# 4. TRAIN-TEST SPLIT
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+
+# 5. TRAIN LOGISTIC REGRESSION (CLASSIFICATION)
+
+log_model = LogisticRegression(max_iter=1000)
+log_model.fit(X_train, y_train)
+
+
+# 6. TRAIN LINEAR REGRESSION (CONTINUOUS RISK SCORE)
+
+# Create a synthetic continuous risk score for demo
+y_reg = (
+    0.03 * df["Heart Rate (bpm)"]
+    - 0.05 * df["SpO2 Level (%)"]
+    + 0.8 * df["Body Temperature (°C)"]
+)
+
+lin_model = LinearRegression()
+lin_model.fit(X, y_reg)
+
+#7. TEST SET PREDICTIONS
+
+y_pred_class = log_model.predict(X_test)
+y_pred_prob = log_model.predict_proba(X_test)[:, 1]
+
+results_df = X_test.copy()
+results_df["Actual"] = y_test.values
+results_df["Predicted_Class"] = y_pred_class
+results_df["Predicted_Probability"] = y_pred_prob
+
+print("\n Sample Test Predictions (Logistic Regression):")
+print(results_df.head())
+
+# Linear regression predictions
+df["Actual_Risk_Score"] = y_reg
+df["Predicted_Risk_Score"] = lin_model.predict(X)
+
+print("\n Linear Regression: Actual vs Predicted Risk Score (Sample)")
+print(df[["Actual_Risk_Score", "Predicted_Risk_Score"]].head())
+
+plt.figure()
+
+plt.scatter(df["Actual_Risk_Score"], df["Predicted_Risk_Score"])
+plt.plot(
+    [df["Actual_Risk_Score"].min(), df["Actual_Risk_Score"].max()],
+    [df["Actual_Risk_Score"].min(), df["Actual_Risk_Score"].max()]
+)
+
+plt.xlabel("Actual Risk Score")
+plt.ylabel("Predicted Risk Score")
+plt.title("Actual vs Predicted Risk Score (Linear Regression)")
+plt.grid(True)
+plt.show()
+
+# 8. REAL-TIME SMARTWATCH DATA SIMULATION
+
+def read_smartwatch_sensors():
+    return {
+        "Heart Rate (bpm)": random.randint(60, 140),
+        "SpO2 Level (%)": random.randint(85, 100),
+        "Body Temperature (°C)": round(random.uniform(36.0, 39.5), 1)
+    }
+
+print("\n===== REAL-TIME PREDICTION =====")
+for i in range(5):
+    sensor_data = read_smartwatch_sensors()
+    sample_df = pd.DataFrame([sensor_data])
+
+    pred_class = log_model.predict(sample_df)[0]
+    pred_prob = log_model.predict_proba(sample_df)[0][1]
+    risk_score = lin_model.predict(sample_df)[0]
+
+    print("\n Smartwatch Data:", sensor_data)
+    print(" Predicted Class:", "Critical" if pred_class == 1 else "Normal")
+    print(f" Predicted Probability of Critical: {pred_prob:.2f}")
+    print(f" Predicted Health Risk Score: {risk_score:.2f}")
+    time.sleep(1)
+
+# 9. PLOTTING SECTION
+
+def normalize(col):
+    return (col - col.min()) / (col.max() - col.min())
+
+#  (A) SCATTER PLOTS OF DATASET 
+plt.figure()
+plt.scatter(df["Heart Rate (bpm)"], df["SpO2 Level (%)"], label="HR vs SpO2")
+plt.xlabel("Heart Rate (bpm)")
+plt.ylabel("SpO2 Level (%)")
+plt.title("Scatter Plot: Heart Rate vs SpO2")
+plt.grid(True)
+plt.legend()
+plt.show()
+
+plt.figure()
+plt.scatter(df["Heart Rate (bpm)"], df["Body Temperature (°C)"], color="orange", label="HR vs Temp")
+plt.xlabel("Heart Rate (bpm)")
+plt.ylabel("Body Temperature (°C)")
+plt.title("Scatter Plot: Heart Rate vs Temperature")
+plt.grid(True)
+plt.legend()
+plt.show()
+
+#  (B) LOGISTIC REGRESSION CURVE (VARY HEART RATE ONLY) 
+from sklearn.metrics import accuracy_score
+print("Logistic Accuracy:", accuracy_score(y_test, y_pred_class))
+
+hr_series = df["Heart Rate (bpm)"]
+hr_norm = normalize(hr_series)
+
+y_actual = df["target"]   # Make sure both come from df directly
+
+
+plt.figure(figsize=(8,6))
+plt.scatter(hr_norm, y_actual, s=70, label="Actual Data")
+
+hr_range = np.linspace(df["Heart Rate (bpm)"].min(), df["Heart Rate (bpm)"].max(), 100)
+
+X_plot = pd.DataFrame({
+    "Heart Rate (bpm)": hr_range,
+    "SpO2 Level (%)": [df["SpO2 Level (%)"].mean()] * 100,
+    "Body Temperature (°C)": [df["Body Temperature (°C)"].mean()] * 100
+})
+
+predicted_prob_curve = log_model.predict_proba(X_plot)[:, 1]
+hr_range_norm = normalize(pd.Series(hr_range))
+
+plt.plot(hr_range_norm, predicted_prob_curve, color="red", linewidth=2, label="Predicted Probability Curve")
+
+plt.xlabel("Normalized Heart Rate")
+plt.ylabel("Probability of Critical Condition")
+plt.title("Logistic Regression: Heart Rate vs Critical Risk")
+plt.legend()
+plt.grid(True)
+plt.show()
+
+#  (C) LINEAR REGRESSION: ACTUAL vs PREDICTED 
+plt.figure()
+plt.scatter(df["Actual_Risk_Score"], df["Predicted_Risk_Score"], color="green")
+plt.xlabel("Actual Risk Score")
+plt.ylabel("Predicted Risk Score")
+plt.title("Linear Regression: Actual vs Predicted Risk Score")
+plt.grid(True)
+plt.show()
+#Scatter Plots of Actual Data
+import matplotlib.pyplot as plt
+
+plt.figure()
+plt.scatter(df["Heart Rate (bpm)"], y, label="Heart Rate vs Risk")
+plt.xlabel("Heart Rate (bpm)")
+plt.ylabel("Critical (0/1)")
+plt.title("Heart Rate vs Health Risk")
+plt.grid(True)
+plt.show()
+# Scatter Matrix of Features
+from pandas.plotting import scatter_matrix
+
+features = df[["Heart Rate (bpm)", "SpO2 Level (%)", "Body Temperature (°C)"]]
+scatter_matrix(features, figsize=(8, 8))
+plt.suptitle("Scatter Matrix of Health Parameters")
+plt.show()
+
+# 10. ISOLATION FOREST (ANOMALY DETECTION)
+
+iso_model = IsolationForest(contamination=0.05, random_state=42)
+
+iso_model.fit(X)
+df["Anomaly"] = iso_model.predict(X)
+
+# Convert output (-1,1) to readable format
+df["Anomaly_Label"] = df["Anomaly"].map({1: "Normal", -1: "Anomaly"})
+
+print("\nIsolation Forest Detection Sample:")
+print(df[["Heart Rate (bpm)", "SpO2 Level (%)", "Body Temperature (°C)", "Anomaly_Label"]].head())
+ 
+anomaly_result = iso_model.predict(sample_df)[0]
+
+print(" Anomaly Detection:", "Anomaly Detected!" if anomaly_result == -1 else "Normal Pattern")
+plt.figure()
+plt.scatter(df["Heart Rate (bpm)"], df["SpO2 Level (%)"], 
+            c=df["Anomaly"], cmap="coolwarm")
+plt.xlabel("Heart Rate (bpm)")
+plt.ylabel("SpO2 Level (%)")
+plt.title("Isolation Forest Anomaly Detection")
+plt.grid(True)
+plt.show()
